@@ -1375,11 +1375,14 @@ def crime_index_trend(df: pd.DataFrame, height: int = 400) -> go.Figure:
         line_width=2,
         line_dash="dash",
         line_color=D.MAROON,
-        annotation_text="Jan Baseline (100.0)",
-        annotation_position="top left",
-        annotation_font=dict(size=11, color=D.MAROON, family=D.FONT_UI),
     )
     
+    fig.add_annotation(
+        x=1, xref="paper", xanchor="left", y=100, yref="y",
+        text="Base<br>100", showarrow=False,
+        font=dict(size=10, color=D.MAROON, family=D.FONT_UI),
+    )
+
     # Area fill under the line
     fig.add_trace(go.Scatter(
         x=idx_df["Month_Label"],
@@ -1395,16 +1398,24 @@ def crime_index_trend(df: pd.DataFrame, height: int = 400) -> go.Figure:
     # Marker colors: Crimson if >= 100 (more crime than baseline), Steel Blue if < 100 (less crime)
     marker_colors = [D.CRIMSON if val >= 100 else D.STEEL_BLUE for val in idx_df["Index"]]
     
-    # Formatted labels: Base for Jan, e.g. "90.6 (-9.4%)", "123.5 (+23.5%)"
-    labels = []
-    for i, row in idx_df.iterrows():
-        if row["Month"] == 1:
-            labels.append("<b>100.0</b><br><span style='font-size:10px;color:#6B7280;'>Base</span>")
+    # Sirf value dikhayein; % change hover mein hai
+    values = idx_df["Index"].tolist()
+    labels = [f"<b>{v:.1f}</b>" for v in values]
+
+    # Label ko line se door rakhein
+    positions = []
+    for i, v in enumerate(values):
+        prev = values[i - 1] if i > 0 else v
+        nxt = values[i + 1] if i < len(values) - 1 else v
+        if v <= prev and v <= nxt:
+            positions.append("bottom center")   # valley
+        elif v >= prev and v >= nxt:
+            positions.append("top center")      # peak
+        elif nxt > v:
+            positions.append("top left")        # line upar ja rahi hai
         else:
-            diff_sign = "+" if row["Delta_Base_Pct"] > 0 else ""
-            color = D.CRIMSON if row["Delta_Base_Pct"] >= 0 else D.STEEL_BLUE
-            labels.append(f"<b>{row['Index']:.1f}</b><br><span style='font-size:10px;color:{color};'>({diff_sign}{row['Delta_Base_Pct']:.1f}%)</span>")
-            
+            positions.append("top right")       # line neeche ja rahi hai
+
     fig.add_trace(go.Scatter(
         x=idx_df["Month_Label"],
         y=idx_df["Index"],
@@ -1415,7 +1426,8 @@ def crime_index_trend(df: pd.DataFrame, height: int = 400) -> go.Figure:
             line=dict(color=D.SURFACE, width=2.5),
         ),
         text=labels,
-        textposition="top center",
+        textposition=positions,
+        cliponaxis=False,
         textfont=dict(family=D.FONT_UI, size=11, color=D.TEXT),
         customdata=np.stack((idx_df["Volume"].values, idx_df["Delta_Base_Pct"].values, idx_df["MoM_Pct"].values), axis=-1),
         hovertemplate=(
@@ -1434,7 +1446,7 @@ def crime_index_trend(df: pd.DataFrame, height: int = 400) -> go.Figure:
     y_min = max(0, min_idx - 18)
     y_max = max_idx + 22
     
-    _base_layout(fig, height, legend=False, margin=dict(l=16, r=16, t=24, b=24))
+    _base_layout(fig, height, legend=False, margin=dict(l=16, r=44, t=24, b=24))
     fig.update_yaxes(
         title=dict(text=f"Crime Index (Jan Baseline = 100)", font=dict(size=11, color=D.TEXT_MUTED)),
         range=[y_min, y_max],
@@ -1929,6 +1941,3 @@ def district_per_capita_bar(df: pd.DataFrame, n: int = 15, height: int = 500) ->
     )
     fig.update_yaxes(showgrid=False)
     return fig
-
-
-
