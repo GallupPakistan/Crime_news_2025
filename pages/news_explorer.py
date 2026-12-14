@@ -6,8 +6,8 @@ import streamlit as st
 import components as UI
 import config as C
 
-TABLE_COLUMNS = ["Published_Date", C.COL_CITY, C.COL_CATEGORY, C.COL_SOURCE, C.COL_LANGUAGE,
-                 C.COL_CRIME_TYPE_RAW, "Deaths", "Injured", "Summary", "Source_URL"]
+TABLE_COLUMNS = ["Published_Date", C.COL_CITY, C.COL_DISTRICT, C.COL_DISTRICT_STATUS, C.COL_CATEGORY,
+                 C.COL_SOURCE, C.COL_LANGUAGE, C.COL_CRIME_TYPE_RAW, "Deaths", "Injured", "Summary", "Source_URL"]
 
 
 def render(df) -> None:
@@ -17,13 +17,14 @@ def render(df) -> None:
         return
 
     query = st.text_input(
-        "Search", placeholder="Search city, category, source or summary text (Urdu or English)",
+        "Search", placeholder="Search city, district, category, source or summary text (Urdu or English)",
         label_visibility="collapsed", key="explorer_search",
     )
     view = df
     if query.strip():
         q = query.strip()
-        fields = [C.COL_CITY, C.COL_CATEGORY, C.COL_SOURCE, C.COL_CRIME_TYPE_RAW, C.COL_CITY_RAW, "Summary"]
+        fields = [C.COL_CITY, C.COL_DISTRICT, C.COL_DISTRICT_STATUS, C.COL_CATEGORY,
+                  C.COL_SOURCE, C.COL_CRIME_TYPE_RAW, C.COL_CITY_RAW, "Summary"]
         mask = False
         for col in fields:
             mask = mask | view[col].astype("string").str.contains(q, case=False, regex=False, na=False)
@@ -43,7 +44,8 @@ def render(df) -> None:
                            mime="text/csv", width="stretch")
 
     table = view[TABLE_COLUMNS].rename(columns={
-        "Published_Date": "Date", C.COL_CITY: "City", C.COL_CATEGORY: "Category",
+        "Published_Date": "Date", C.COL_CITY: "City", C.COL_DISTRICT: "District",
+        C.COL_DISTRICT_STATUS: "District Status", C.COL_CATEGORY: "Category",
         C.COL_SOURCE: "Source", C.COL_LANGUAGE: "Language", C.COL_CRIME_TYPE_RAW: "Crime Type (original)",
         "Source_URL": "Link",
     })

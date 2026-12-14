@@ -10,13 +10,12 @@ def render(
     pages: list[st.Page],
     shown: int = 0,
     total: int = 0,
+    active_page: st.Page | None = None,
 ) -> None:
-    """Draw the full sidebar in order: brand card -> nav links -> dataset summary.
+    """Draw the full sidebar in order: brand card -> nav links -> dataset summary."""
+    active_title = getattr(active_page, "title", None)
+    active_url = getattr(active_page, "url_path", None)
 
-    Streamlit's st.page_link automatically sets aria-current="page" on the
-    active link, and design.py has CSS that styles it with the maroon gradient.
-    No manual active-index tracking is needed.
-    """
     with st.sidebar:
         # 1. Header card at the very TOP
         st.markdown(
@@ -31,9 +30,16 @@ def render(
         )
 
         # 2. Navigation links directly BELOW the header card
-        with st.container():
-            for page in pages:
-                st.page_link(page, use_container_width=True)
+        with st.container(key="sb_nav_list"):
+            for i, page in enumerate(pages):
+                is_active = (
+                    (active_page is not None and page == active_page)
+                    or (active_title is not None and getattr(page, "title", None) == active_title)
+                    or (active_url is not None and getattr(page, "url_path", None) == active_url)
+                )
+                item_key = "sb_nav_active" if is_active else f"sb_nav_item_{i}"
+                with st.container(key=item_key):
+                    st.page_link(page, width="stretch")
 
         # 3. Record count pill as the LAST element, pinned at the bottom
         share = (shown / total * 100) if total else 0

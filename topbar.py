@@ -134,16 +134,23 @@ def _css() -> str:
 """
 
 
-def render(shown: int, total: int, language: str, month_range: tuple[int, int], year: str = "All (2025 - 2026)") -> None:
+def render(
+    shown: int,
+    total: int,
+    language: str,
+    month_range: tuple[int, int],
+    year: str = "All (2025 - 2026)",
+    n_sources: int = 19,
+) -> None:
     """Draw the top banner."""
     first, last = C.MONTH_LABELS[month_range[0] - 1], C.MONTH_LABELS[month_range[1] - 1]
     
     if str(year).strip() in ("2025", "2026") or str(year).strip().isdigit():
         year_display = str(year).strip()
-        sub_text = f"{year_display} news coverage across {total:,} reports in Urdu and English"
+        sub_text = f"{year_display} news coverage across {total:,} reports from {n_sources} sources in Urdu and English"
     else:
         year_display = "2025 - 2026"
-        sub_text = f"2025 - 2026 news coverage across {total:,} reports in Urdu and English"
+        sub_text = f"2025 - 2026 news coverage across {total:,} reports from {n_sources} sources in Urdu and English"
 
     period = f"{first} - {last} ({year_display})" if first != last else f"{first} {year_display}"
     lang_text = "Urdu + English" if language == "All" else language

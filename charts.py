@@ -230,15 +230,19 @@ def top_cities_bar(df: pd.DataFrame, n: int = 10, height: int = D.CHART_HEIGHT) 
     return _ranked_language_bar(df, C.COL_CITY, n, height, exclude=(NOT_SPECIFIED,), show_percent=True)
 
 
-def calendar_heatmap(df: pd.DataFrame, height: int = 230) -> go.Figure:
-    """Day-by-day heatmap: weeks on the x axis, weekdays on the y axis."""
+def calendar_heatmap(df: pd.DataFrame, height: int = 245, year: int | None = None) -> go.Figure:
+    """Single-year day-by-day heatmap: weeks on the x axis, weekdays on the y axis."""
     if df.empty:
         return _empty(height=height)
-    min_date = df["Date"].min()
-    start = pd.Timestamp(year=min_date.year, month=int(min_date.month), day=1)
-    end = df["Date"].max()
+    target_year = int(year) if year is not None else int(df["Date"].dt.year.max())
+    sub = df[df["Date"].dt.year == target_year]
+    if sub.empty:
+        return _empty(height=height)
+    min_month = int(sub["Date"].dt.month.min())
+    start = pd.Timestamp(year=target_year, month=min_month, day=1)
+    end = sub["Date"].max()
     days = pd.date_range(start, end, freq="D")
-    counts = df.groupby("Date").size().reindex(days, fill_value=0)
+    counts = sub.groupby("Date").size().reindex(days, fill_value=0)
     first_monday = start - pd.Timedelta(days=start.weekday())
     week = ((days - first_monday).days // 7).astype(int)
     weekday = days.weekday
@@ -246,31 +250,28 @@ def calendar_heatmap(df: pd.DataFrame, height: int = 230) -> go.Figure:
     z = np.full((7, n_weeks), np.nan)
     text_matrix = np.full((7, n_weeks), "", dtype=object)
     hover = np.full((7, n_weeks), "", dtype=object)
-    overall_total = len(df) if len(df) > 0 else 1
+    overall_total = len(sub) if len(sub) > 0 else 1
     for d, w, wd, v in zip(days, week, weekday, counts.values):
         z[wd, w] = v
         text_matrix[wd, w] = str(int(v)) if v > 0 else ""
         pct = (v / overall_total * 100) if overall_total > 0 else 0
-        hover[wd, w] = f"{d:%a, %d %b %Y}<br><b>{v:,}</b> news ({pct:.2f}%)"
+        hover[wd, w] = f"{d:%a, %d %b %Y}<br><b>{v:,}</b> news ({pct:.2f}% of {target_year})"
     tick_weeks, tick_text = [], []
     for month_start in pd.date_range(start, end, freq="MS"):
         tick_weeks.append(int((month_start - first_monday).days // 7))
-        lbl = C.MONTH_LABELS[month_start.month - 1]
-        if min_date.year != end.year:
-            lbl += f" '{str(month_start.year)[2:]}"
-        tick_text.append(lbl)
+        tick_text.append(C.MONTH_LABELS[month_start.month - 1])
     fig = go.Figure(go.Heatmap(
         z=z, x=list(range(n_weeks)), y=C.WEEKDAY_LABELS, customdata=hover,
         text=text_matrix, texttemplate="%{text}",
-        textfont=dict(size=8, family=D.FONT_UI),
-        colorscale=D.HEAT_SCALE, xgap=2, ygap=2, zmin=0,
+        textfont=dict(size=9, family=D.FONT_UI),
+        colorscale=D.HEAT_SCALE, xgap=2.5, ygap=2.5, zmin=0,
         colorbar=dict(thickness=10, len=0.88, title=dict(text="News", font=dict(size=10)),
                       tickfont=dict(size=10), outlinewidth=0),
         hovertemplate="%{customdata}<extra></extra>",
     ))
-    _base_layout(fig, height, legend=False, margin=dict(l=8, r=8, t=8, b=8))
+    _base_layout(fig, height, legend=False, margin=dict(l=8, r=8, t=26, b=8))
     fig.update_yaxes(showgrid=False, autorange="reversed")
-    fig.update_xaxes(tickmode="array", tickvals=tick_weeks, ticktext=tick_text, side="top", showgrid=False)
+    fig.update_xaxes(tickmode="array", tickvals=tick_weeks, ticktext=tick_text, tickangle=0, side="top", showgrid=False)
     return fig
 
 
@@ -1647,4 +1648,287 @@ def quarterly_category_shift(df: pd.DataFrame, top_n: int = 6, height: int = 380
     fig.update_yaxes(title=dict(text="News Volume", font=dict(size=11, color=D.TEXT_MUTED)), showgrid=True, gridcolor=D.GRID)
     fig.update_xaxes(showgrid=False)
     return fig
+
+
+# ============================================================ District Choropleth Heat Maps
+
+_GEOJSON_CACHE: dict | None = None
+
+_DISTRICT_TO_GEOJSON = {
+    "Islamabad": "Islamabad Capital Territory",
+    "Sheikhupura": "Sheikhpura",
+    "Nankana Sahib": "Sheikhpura",
+    "Vehari": "Vihari",
+    "Wazirabad": "Gujranwala",
+    "Murree": "Rawalpindi",
+    "Chiniot": "Jhang",
+    "Kot Addu": "Muzaffargarh",
+    "Talagang": "Chakwal",
+    "Taunsa": "Dera Ghazi Khan",
+    "Shaheed Benazirabad": "Nawabshah",
+    "Naushahro Feroze": "Naushehro Feroze",
+    "Kamber Shahdadkot": "Qambar Shahdadkot",
+    "Larkana": "Qambar Shahdadkot",
+    "Sujawal": "Thatta",
+    "Karachi Central": "Karachi",
+    "Karachi East": "Karachi",
+    "Karachi South": "Karachi",
+    "Karachi West": "Karachi",
+    "Karachi Korangi": "Karachi",
+    "Karachi Malir": "Karachi",
+    "Karachi Keamari": "Karachi",
+    "Killa Abdullah": "Qilla Abdullah",
+    "Chaman": "Qilla Abdullah",
+    "Killa Saifullah": "Qilla Saifullah",
+    "Hub": "Lasbela",
+    "Harnai": "Sibi",
+    "Duki": "Loralai",
+    "Surab": "Kalat",
+    "Sherani": "Zhob",
+    "Washuk": "Kharan",
+    "Sohbatpur": "Jafarabad",
+    "Usta Muhammad": "Jafarabad",
+    "Lower Chitral": "Chitral",
+    "Upper Chitral": "Chitral",
+    "Upper Kohistan": "Kohistan",
+    "Torghar": "Mansehra",
+    "Muzaffarabad": "Azad Kashmir",
+    "Poonch": "Azad Kashmir",
+    "Mirpur": "Azad Kashmir",
+    "Kotli": "Azad Kashmir",
+    "Bagh": "Azad Kashmir",
+    "Neelum": "Azad Kashmir",
+    "Bhimber": "Azad Kashmir",
+}
+
+
+def _load_pakistan_geojson() -> dict | None:
+    global _GEOJSON_CACHE
+    if _GEOJSON_CACHE is None and C.GEOJSON_PATH.exists():
+        import json
+        with open(C.GEOJSON_PATH, encoding="utf-8") as f:
+            _GEOJSON_CACHE = json.load(f)
+    return _GEOJSON_CACHE
+
+
+def district_heatmap(
+    df: pd.DataFrame,
+    category: str | None = None,
+    height: int = 520,
+) -> go.Figure:
+    """Pakistan district choropleth heat map for all crime news or a single category."""
+    geojson = _load_pakistan_geojson()
+    if df.empty or geojson is None or C.COL_DISTRICT not in df.columns:
+        return _empty(height=height)
+
+    sub = df[df[C.COL_DISTRICT_STATUS] == "Assigned"].copy()
+    if category and category != "All Categories":
+        sub = sub[sub[C.COL_CATEGORY] == category]
+
+    if sub.empty:
+        return _empty(height=height)
+
+    sub["_geo"] = sub[C.COL_DISTRICT].replace(_DISTRICT_TO_GEOJSON)
+    all_geo = sorted({ft["properties"]["shapeName"] for ft in geojson["features"]})
+
+    counts = sub.groupby("_geo").size()
+    fatals = sub.groupby("_geo")["Fatal"].sum()
+    total_assigned = len(sub)
+
+    # Build clean hover labels (including sub-district breakdown if multiple mapped to one polygon)
+    rows = []
+    for g in all_geo:
+        c = int(counts.get(g, 0))
+        f_cnt = int(fatals.get(g, 0))
+        pct = (c / total_assigned * 100) if total_assigned else 0.0
+        extra = ""
+        if c > 0:
+            sub_dists = sub.loc[sub["_geo"] == g, C.COL_DISTRICT].value_counts()
+            if len(sub_dists) > 1:
+                top_parts = ", ".join(f"{k}: {v:,}" for k, v in sub_dists.head(4).items())
+                extra = f"<br><span style='font-size:11px;color:#E5E7EB;'>Includes: {top_parts}</span>"
+        hover = (
+            f"<b>{g}</b><br>"
+            f"News Coverage: <b>{c:,}</b> ({pct:.2f}%)<br>"
+            f"Fatal News: <b>{f_cnt:,}</b>"
+            f"{extra}"
+        )
+        rows.append({"geo": g, "count": c, "hover": hover})
+
+    mdf = pd.DataFrame(rows)
+    # Use log1p color scaling so non-mega districts remain clearly distinguishable alongside Lahore/Karachi
+    z_color = np.log1p(mdf["count"].values)
+    max_val = int(mdf["count"].max())
+    raw_ticks = [0, 10, 50, 200, 1000, 5000]
+    ticks = [
+        t for t in raw_ticks
+        if t < max_val and (np.log1p(max_val) - np.log1p(t) >= 0.45)
+    ] + [max_val]
+
+    fig = go.Figure(go.Choropleth(
+        geojson=geojson,
+        locations=mdf["geo"],
+        featureidkey="properties.shapeName",
+        z=z_color,
+        customdata=mdf["hover"],
+        hovertemplate="%{customdata}<extra></extra>",
+        colorscale=D.HEAT_SCALE,
+        marker_line_color="#FFFFFF",
+        marker_line_width=0.65,
+        colorbar=dict(
+            orientation="h",
+            x=0.5,
+            xanchor="center",
+            y=-0.02,
+            yanchor="top",
+            title=dict(text="News Count", side="top", font=dict(size=11, color=D.TEXT)),
+            tickvals=[np.log1p(t) for t in ticks],
+            ticktext=[f"{t:,}" for t in ticks],
+            thickness=11,
+            len=0.84,
+            outlinewidth=0,
+        ),
+    ))
+    fig.update_geos(
+        fitbounds=False,
+        projection_type="mercator",
+        lonaxis_range=[60.8, 77.6],
+        lataxis_range=[23.6, 37.2],
+        visible=False,
+        bgcolor="rgba(0,0,0,0)",
+    )
+    _base_layout(fig, height, legend=False, margin=dict(l=0, r=0, t=4, b=46))
+    return fig
+
+
+_CENSUS_CACHE: dict[str, int] | None = None
+
+
+def _load_census_population() -> dict[str, int]:
+    global _CENSUS_CACHE
+    if _CENSUS_CACHE is None and C.CENSUS_PATH.exists():
+        cdf = pd.read_csv(C.CENSUS_PATH)
+        _CENSUS_CACHE = dict(zip(cdf["shapeName"], cdf["Population_2023"].astype(int)))
+    return _CENSUS_CACHE or {}
+
+
+def _per_capita_frame(df: pd.DataFrame) -> pd.DataFrame:
+    """Compute news coverage per 100,000 population (2023 Census) per GeoJSON district."""
+    geojson = _load_pakistan_geojson()
+    pop_map = _load_census_population()
+    if df.empty or geojson is None or not pop_map or C.COL_DISTRICT not in df.columns:
+        return pd.DataFrame()
+
+    sub = df[df[C.COL_DISTRICT_STATUS] == "Assigned"].copy()
+    if sub.empty:
+        return pd.DataFrame()
+
+    sub["_geo"] = sub[C.COL_DISTRICT].replace(_DISTRICT_TO_GEOJSON)
+    counts = sub.groupby("_geo").size()
+    all_geo = sorted({ft["properties"]["shapeName"] for ft in geojson["features"]})
+
+    rows = []
+    for g in all_geo:
+        c = int(counts.get(g, 0))
+        pop = pop_map.get(g, 0)
+        rate = (c / pop * 100_000) if pop > 0 else 0.0
+        rows.append({
+            "geo": g,
+            "count": c,
+            "population": pop,
+            "per_100k": rate,
+            "hover": (
+                f"<b>{g}</b><br>"
+                f"News Coverage: <b>{rate:.1f}</b> per 100,000 pop.<br>"
+                f"Total News Reports: <b>{c:,}</b><br>"
+                f"2023 Census Pop.: <b>{pop:,}</b><br>"
+                f"<span style='font-size:10px;color:#E5E7EB;'>Media coverage metric — not actual crime rate</span>"
+            ),
+        })
+    return pd.DataFrame(rows)
+
+
+def district_per_capita_heatmap(df: pd.DataFrame, height: int = 500) -> go.Figure:
+    """Per-capita news coverage heat map (reports per 100,000 population, 2023 Census)."""
+    geojson = _load_pakistan_geojson()
+    mdf = _per_capita_frame(df)
+    if mdf.empty or geojson is None:
+        return _empty(height=height)
+
+    z_color = np.log1p(mdf["per_100k"].values)
+    max_rate = round(float(mdf["per_100k"].max()), 1)
+    raw_ticks = [0, 2, 5, 15, 30, 60, 100]
+    ticks = [
+        t for t in raw_ticks
+        if t < max_rate and (np.log1p(max_rate) - np.log1p(t) >= 0.35)
+    ] + [max_rate]
+
+    fig = go.Figure(go.Choropleth(
+        geojson=geojson,
+        locations=mdf["geo"],
+        featureidkey="properties.shapeName",
+        z=z_color,
+        customdata=mdf["hover"],
+        hovertemplate="%{customdata}<extra></extra>",
+        colorscale=D.HEAT_SCALE,
+        marker_line_color="#FFFFFF",
+        marker_line_width=0.65,
+        colorbar=dict(
+            orientation="h",
+            x=0.5,
+            xanchor="center",
+            y=-0.02,
+            yanchor="top",
+            title=dict(text="News Reports per 100,000 Pop. (2023 Census)", side="top", font=dict(size=11, color=D.TEXT)),
+            tickvals=[np.log1p(t) for t in ticks],
+            ticktext=[f"{t:g}" for t in ticks],
+            thickness=11,
+            len=0.84,
+            outlinewidth=0,
+        ),
+    ))
+    fig.update_geos(
+        fitbounds=False,
+        projection_type="mercator",
+        lonaxis_range=[60.8, 77.6],
+        lataxis_range=[23.6, 37.2],
+        visible=False,
+        bgcolor="rgba(0,0,0,0)",
+    )
+    _base_layout(fig, height, legend=False, margin=dict(l=0, r=0, t=4, b=46))
+    return fig
+
+
+def district_per_capita_bar(df: pd.DataFrame, n: int = 15, height: int = 500) -> go.Figure:
+    """Top N districts by news coverage per 100,000 population (2023 Census)."""
+    mdf = _per_capita_frame(df)
+    if mdf.empty:
+        return _empty(height=height)
+
+    top = mdf[mdf["count"] > 0].sort_values("per_100k", ascending=False).head(n).iloc[::-1]
+    if top.empty:
+        return _empty(height=height)
+
+    fig = go.Figure(go.Bar(
+        y=top["geo"],
+        x=top["per_100k"],
+        orientation="h",
+        marker=dict(color=D.CRIMSON, line=dict(color=D.SURFACE, width=1)),
+        text=[f"{v:.1f} / 100k ({c:,})" for v, c in zip(top["per_100k"], top["count"])],
+        textposition="outside",
+        textfont=dict(size=10, color=D.TEXT, family=D.FONT_UI),
+        customdata=top["hover"],
+        hovertemplate="%{customdata}<extra></extra>",
+    ))
+    _base_layout(fig, height, legend=False, margin=dict(l=8, r=80, t=8, b=24))
+    fig.update_xaxes(
+        title=dict(text="News Reports per 100,000 Population (2023 Census)", font=dict(size=11, color=D.TEXT_MUTED)),
+        showgrid=True,
+        gridcolor=D.GRID,
+        rangemode="tozero",
+    )
+    fig.update_yaxes(showgrid=False)
+    return fig
+
+
 

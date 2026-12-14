@@ -6,6 +6,10 @@ BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
 EXCEL_PATH = DATA_DIR / "Crime_News_Analysis.xlsx"
 CSV_2026_PATH = DATA_DIR / "Master_Crime_Data_2026.csv"
+CSV_2026_EN_PATH = DATA_DIR / "Pakistan_Crime_News_2026.csv"
+DISTRICT_MAP_PATH = DATA_DIR / "city_to_district.csv"
+GEOJSON_PATH = DATA_DIR / "pakistan_districts.geojson"
+CENSUS_PATH = DATA_DIR / "pakistan_2023_census.csv"
 PARQUET_PATH = DATA_DIR / "crime.parquet"
 EXCEL_SHEET = "Data"
 
@@ -28,6 +32,27 @@ SOURCE_FIXES = {
     "Mashriq": "Daily Mashriq",
     "Hamariweb": "Hamariweb News",
     "AbbTak": "Abb Takk News",
+}
+
+# Domain -> Source_Name lookup for CSVs that provide Source_URL without Source column
+URL_DOMAIN_TO_SOURCE = {
+    "www.dawn.com": "Dawn News",
+    "images.dawn.com": "Dawn News",
+    "epaper.dawn.com": "Dawn News",
+    "dawn.com": "Dawn News",
+    "tribune.com.pk": "Express Tribune",
+    "www.tribune.com.pk": "Express Tribune",
+    "www.nation.com.pk": "The Nation",
+    "nation.com.pk": "The Nation",
+    "www.brecorder.com": "Business Recorder",
+    "brecorder.com": "Business Recorder",
+    "www.pakistantoday.com.pk": "Pakistan Today",
+    "pakistantoday.com.pk": "Pakistan Today",
+    "profit.pakistantoday.com.pk": "Profit by Pakistan Today",
+    "www.thenews.com.pk": "The News International",
+    "thenews.com.pk": "The News International",
+    "abbtakk.tv": "Abb Takk News",
+    "www.abbtakk.tv": "Abb Takk News",
 }
 
 # Language typo fixes
@@ -85,6 +110,8 @@ COL_DATE = "Published_Date"
 COL_CITY_RAW = "City"
 COL_CRIME_TYPE_RAW = "Crime_Type"
 COL_CITY = "City_Standard"
+COL_DISTRICT = "District"
+COL_DISTRICT_STATUS = "District_Status"
 COL_CATEGORY = "Crime_Category"
 COL_LANGUAGE = "Language"
 COL_SOURCE = "Source_Name"

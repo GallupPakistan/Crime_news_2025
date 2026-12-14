@@ -137,7 +137,9 @@ def prepare_2025_data(df: pd.DataFrame) -> tuple[pd.DataFrame, dict[str, str], d
 
 
 def prepare_2026_data(df: pd.DataFrame, crime_type_to_cat: dict[str, str], city_to_std: dict[str, str]) -> pd.DataFrame:
-    """Process the 2026 CSV dataset."""
+    """Process a 2026 CSV dataset (Urdu or English)."""
+    from urllib.parse import urlparse
+
     for col in df.select_dtypes(include=["object", "string"]).columns:
         df[col] = df[col].astype("string").str.strip()
 
@@ -147,8 +149,17 @@ def prepare_2026_data(df: pd.DataFrame, crime_type_to_cat: dict[str, str], city_
     if "Article_Language" in df.columns:
         df = df.rename(columns={"Article_Language": C.COL_LANGUAGE})
 
+    # Infer Source_Name from Source_URL domain if Source_Name column is missing
+    if C.COL_SOURCE not in df.columns:
+        def _src_from_url(u) -> str:
+            if pd.isna(u) or not str(u).strip():
+                return "Unknown Source"
+            dom = urlparse(str(u).strip()).netloc.lower()
+            return C.URL_DOMAIN_TO_SOURCE.get(dom, dom or "Unknown Source")
+        df[C.COL_SOURCE] = df["Source_URL"].map(_src_from_url)
+
     # Language cleanup
-    df[C.COL_LANGUAGE] = df[C.COL_LANGUAGE].fillna("Urdu").replace({"ur": "Urdu"})
+    df[C.COL_LANGUAGE] = df[C.COL_LANGUAGE].fillna("Urdu").replace({"ur": "Urdu", "en": "English"})
 
     # Parse Published_Date (split pipe if present, handle 12h/24h)
     raw_dates = df[C.COL_DATE].astype(str).str.split("|").str[0].str.strip()
@@ -158,9 +169,63 @@ def prepare_2026_data(df: pd.DataFrame, crime_type_to_cat: dict[str, str], city_
     # Source harmonization
     df[C.COL_SOURCE] = df[C.COL_SOURCE].replace(C.SOURCE_FIXES)
 
-    # Map Crime Category
+    # Map Crime Category (exact -> case-insensitive -> English keyword fallback -> Other)
+    crime_lower = {str(k).strip().lower(): v for k, v in crime_type_to_cat.items()}
+    en_keyword_rules = [
+        (("terror", "militant", "bomb", "blast", "ied", "suicide attack", "drone", "cross-border"), "Terrorism"),
+        (("honor killing", "honour killing", "karo-kari", "karo kari"), "Honor Killing"),
+        (("child abuse", "child molest", "child abduct", "child rape", "minor"), "Child Abuse / Abduction"),
+        (("rape", "sexual assault", "sexual abuse", "gang-rape", "harassment", "molest"), "Rape / Sexual Assault"),
+        (("police encounter", "encounter killing", "shootout with police"), "Police Encounter"),
+        (("blasphem",), "Blasphemy"),
+        (("cyber", "online fraud", "phishing", "pecta", "hacking"), "Cybercrime"),
+        (("human traffick", "human smuggl", "migrant smuggl"), "Human Trafficking"),
+        (("kidnap", "abduct", "missing person"), "Kidnapping"),
+        (("murder", "killing", "homicide", "uxoricide", "manslaughter", "assassination", "shot dead"), "Murder"),
+        (("dead body", "body found", "corpse"), "Dead Body Found"),
+        (("suicide",), "Suicide"),
+        (("domestic violence", "wife beating"), "Domestic Violence"),
+        (("mob", "sectarian", "lynch", "clash", "riot", "protest violence"), "Mob / Sectarian Violence"),
+        (("extortion", "blackmail", "ransom"), "Extortion / Blackmail"),
+        (("robbery", "theft", "dacoit", "burglary", "snatching", "looting", "piracy", "carjacking"), "Robbery / Theft"),
+        (("drug", "narcotic", "heroin", "ice", "cannabis", "hashish", "meth"), "Drugs"),
+        (("smuggl",), "Smuggling"),
+        (("illegal weapon", "arms recovery", "unlicensed weapon"), "Illegal Weapons"),
+        (("kite flying", "kite string"), "Kite Flying"),
+        (("one-wheel", "traffic violation", "drink driving", "overspeed"), "One-Wheeling / Traffic Violation"),
+        (("fire", "arson", "gas explosion"), "Fire / Arson"),
+        (("accident", "hit & run", "hit-and-run", "collision", "stampede", "drowning"), "Accident / Hit & Run"),
+        (("land grab", "property dispute", "encroachment"), "Land Grabbing / Dispute"),
+        (("electricity theft", "power theft", "gas theft"), "Electricity / Gas Theft"),
+        (("gambling", "betting"), "Gambling"),
+        (("begging", "beggary"), "Begging"),
+        (("food adulterat", "unhygienic food", "spurious"), "Food Adulteration"),
+        (("wildlife", "animal cruelty", "poaching", "dog attack"), "Wildlife / Animal Cruelty"),
+        (("environment", "illegal logging", "timber", "pollution"), "Environmental Violation"),
+        (("negligence", "malpractice"), "Negligence"),
+        (("custody", "jail", "prison", "escape from"), "Custody / Jail"),
+        (("proclaimed offender", "absconder"), "Proclaimed Offenders"),
+        (("fraud", "corruption", "embezzle", "bribe", "money launder", "financial crime", "forgery", "scam"), "Fraud / Corruption"),
+        (("assault", "firing", "gun attack", "shooting", "torture", "attack"), "Assault / Firing"),
+        (("police action", "arrest", "crackdown", "raid", "gang surrender"), "Police Action / Arrests"),
+    ]
+
+    def _map_cat(val) -> str:
+        if pd.isna(val) or not str(val).strip():
+            return "Other"
+        s = str(val).strip()
+        if s in crime_type_to_cat:
+            return crime_type_to_cat[s]
+        sl = s.lower()
+        if sl in crime_lower:
+            return crime_lower[sl]
+        for kws, target_cat in en_keyword_rules:
+            if any(kw in sl for kw in kws):
+                return target_cat
+        return "Other"
+
     df[C.COL_CRIME_TYPE_RAW] = df["Crime_Type"]
-    df[C.COL_CATEGORY] = df[C.COL_CRIME_TYPE_RAW].map(crime_type_to_cat).fillna("Other")
+    df[C.COL_CATEGORY] = df[C.COL_CRIME_TYPE_RAW].map(_map_cat)
 
     # Map City
     df[C.COL_CITY_RAW] = df["City"]
@@ -198,21 +263,44 @@ def main() -> int:
 
     frames = [df_2025]
 
-    if hasattr(C, "CSV_2026_PATH") and C.CSV_2026_PATH.exists():
-        print(f"Reading {C.CSV_2026_PATH.name} (2026) ...")
-        raw_2026 = pd.read_csv(C.CSV_2026_PATH)
-        df_2026 = prepare_2026_data(raw_2026, crime_map, city_map)
-        print(f"  Processed 2026 rows: {len(df_2026):,}")
-        frames.append(df_2026)
-    else:
-        print("  Notice: 2026 CSV file not found; skipping 2026.")
+    for attr_name, label in (("CSV_2026_PATH", "2026 Urdu"), ("CSV_2026_EN_PATH", "2026 English")):
+        csv_path = getattr(C, attr_name, None)
+        if csv_path is not None and csv_path.exists():
+            print(f"Reading {csv_path.name} ({label}) ...")
+            raw_2026 = pd.read_csv(csv_path)
+            df_2026 = prepare_2026_data(raw_2026, crime_map, city_map)
+            print(f"  Processed {label} rows: {len(df_2026):,}")
+            frames.append(df_2026)
 
     combined = pd.concat(frames, ignore_index=True)
+
+    # Deduplicate exact duplicate Source_URL entries while keeping missing-URL rows
+    has_url = combined["Source_URL"].notna() & (combined["Source_URL"].astype(str).str.strip() != "")
+    before_dedup = len(combined)
+    combined = pd.concat([
+        combined[has_url].drop_duplicates(subset=["Source_URL"], keep="first"),
+        combined[~has_url],
+    ], ignore_index=True)
+    if len(combined) < before_dedup:
+        print(f"  Removed {before_dedup - len(combined):,} duplicate Source_URL rows.")
+
+    # Apply verified City_Standard -> District & District_Status mapping
+    if C.DISTRICT_MAP_PATH.exists():
+        dmap = pd.read_csv(C.DISTRICT_MAP_PATH, dtype=str).fillna("")
+        city_to_dist = dict(zip(dmap["City_Standard"], dmap["District"]))
+        city_to_stat = dict(zip(dmap["City_Standard"], dmap["District_Status"]))
+        city_key = combined[C.COL_CITY].fillna("").astype(str)
+        combined[C.COL_DISTRICT] = city_key.map(city_to_dist).fillna("Unassigned")
+        combined[C.COL_DISTRICT_STATUS] = city_key.map(city_to_stat).fillna("Unclear / Multi-Location")
+    else:
+        combined[C.COL_DISTRICT] = "Unassigned"
+        combined[C.COL_DISTRICT_STATUS] = "Unclear / Multi-Location"
 
     keep = [
         "Year", C.COL_DATE, "Date", "Month", "Weekday", "Weekday_Num",
         C.COL_LANGUAGE, C.COL_SOURCE, "Source_URL",
-        C.COL_CITY_RAW, C.COL_CITY, C.COL_CRIME_TYPE_RAW, C.COL_CATEGORY,
+        C.COL_CITY_RAW, C.COL_CITY, C.COL_DISTRICT, C.COL_DISTRICT_STATUS,
+        C.COL_CRIME_TYPE_RAW, C.COL_CATEGORY,
         "Deaths", "Injured",
         "Deaths_Exact", "Deaths_Num", "Deaths_Status",
         "Injured_Exact", "Injured_Num", "Injured_Status",
@@ -221,8 +309,8 @@ def main() -> int:
     out = combined[keep].copy()
     for col in ("Deaths", "Injured"):
         out[col] = out[col].astype("string")
-    for col in (C.COL_LANGUAGE, C.COL_SOURCE, C.COL_CITY, C.COL_CATEGORY,
-                "Weekday", "Deaths_Status", "Injured_Status"):
+    for col in (C.COL_LANGUAGE, C.COL_SOURCE, C.COL_CITY, C.COL_DISTRICT, C.COL_DISTRICT_STATUS,
+                C.COL_CATEGORY, "Weekday", "Deaths_Status", "Injured_Status"):
         out[col] = out[col].astype("string")
     out = out.sort_values(C.COL_DATE).reset_index(drop=True)
 
@@ -236,11 +324,15 @@ def main() -> int:
     print(f"  Language split              : {out[C.COL_LANGUAGE].value_counts().to_dict()}")
     print(f"  Categories                  : {out[C.COL_CATEGORY].nunique()}")
     print(f"  Cities                      : {out[C.COL_CITY].nunique()}")
+    print(f"  Districts (assigned)        : {out.loc[out[C.COL_DISTRICT_STATUS] == 'Assigned', C.COL_DISTRICT].nunique()}")
+    print(f"  District status             : {out[C.COL_DISTRICT_STATUS].value_counts().to_dict()}")
     print(f"  Sources                     : {out[C.COL_SOURCE].nunique()}")
     print(f"  Deaths status               : {out['Deaths_Status'].value_counts().to_dict()}")
     print(f"  Injured status              : {out['Injured_Status'].value_counts().to_dict()}")
     print(f"  Exact deaths / injured sum  : {out['Deaths_Exact'].sum():,.0f} / {out['Injured_Exact'].sum():,.0f}")
     assert out[C.COL_CATEGORY].str.contains(_URDU_SCRIPT).sum() == 0, "Urdu script in category"
+    assert out[C.COL_DISTRICT].isna().sum() == 0, "Null values found in District"
+    assert out[C.COL_DISTRICT_STATUS].isna().sum() == 0, "Null values found in District_Status"
     print(f"\nSaved: {C.PARQUET_PATH}")
     return 0
 

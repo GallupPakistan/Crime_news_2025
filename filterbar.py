@@ -20,6 +20,11 @@ def render(full: pd.DataFrame) -> Filters:
     """Render a sleek horizontal filter bar right beneath the topbar."""
     month_numbers = sorted(full["Month"].unique().tolist())
     month_names = [C.MONTH_LABELS[m - 1] for m in month_numbers]
+    districts = (
+        full[C.COL_DISTRICT].value_counts().index.tolist()
+        if C.COL_DISTRICT in full.columns
+        else []
+    )
     categories = full[C.COL_CATEGORY].value_counts().index.tolist()
     sources = sorted(full[C.COL_SOURCE].unique().tolist())
 
@@ -27,13 +32,14 @@ def render(full: pd.DataFrame) -> Filters:
     key_year = f"flt_year_{ver}"
     key_lang = f"flt_language_{ver}"
     key_months = f"flt_months_{ver}"
+    key_districts = f"flt_districts_{ver}"
     key_cats = f"flt_categories_{ver}"
     key_sources = f"flt_sources_{ver}"
 
     # Clean up keys from previous version if any
     if ver > 0:
         prev_ver = ver - 1
-        for prefix in ("flt_year", "flt_language", "flt_months", "flt_categories", "flt_sources"):
+        for prefix in ("flt_year", "flt_language", "flt_months", "flt_districts", "flt_categories", "flt_sources"):
             st.session_state.pop(f"{prefix}_{prev_ver}", None)
 
     with st.container(border=True):
@@ -48,7 +54,7 @@ def render(full: pd.DataFrame) -> Filters:
             unsafe_allow_html=True,
         )
 
-        c1, c2, c3, c4, c5, c6 = st.columns([1.1, 1.0, 1.3, 1.4, 1.3, 0.6], gap="small")
+        c1, c2, c3, c4, c5, c6, c7 = st.columns([1.0, 1.0, 1.2, 1.3, 1.3, 1.2, 0.6], gap="small")
 
         with c1:
             year = st.selectbox(
@@ -79,6 +85,16 @@ def render(full: pd.DataFrame) -> Filters:
                 month_sel = (month_sel, month_sel)
 
         with c4:
+            chosen_districts = st.multiselect(
+                "District",
+                districts,
+                default=[],
+                key=key_districts,
+                placeholder="All districts",
+                help="Filter all charts across the dashboard by District",
+            )
+
+        with c5:
             chosen_categories = st.multiselect(
                 "Crime Category",
                 categories,
@@ -87,7 +103,7 @@ def render(full: pd.DataFrame) -> Filters:
                 placeholder="All categories",
             )
 
-        with c5:
+        with c6:
             chosen_sources = st.multiselect(
                 "Source / Channel",
                 sources,
@@ -96,7 +112,7 @@ def render(full: pd.DataFrame) -> Filters:
                 placeholder="All sources",
             )
 
-        with c6:
+        with c7:
             st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
             st.button("Reset", on_click=_reset, width="stretch", help="Reset all filters to default")
 
@@ -108,6 +124,7 @@ def render(full: pd.DataFrame) -> Filters:
             C.MONTH_LABELS.index(first) + 1,
             C.MONTH_LABELS.index(last) + 1,
         ),
+        districts=list(chosen_districts),
         categories=list(chosen_categories),
         sources=list(chosen_sources),
     )

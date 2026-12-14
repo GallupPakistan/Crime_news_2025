@@ -416,67 +416,66 @@ html, body, [class*="css"], .stApp {{
 }}
 
 /* Navigation links & Sidebar Controls */
+.st-key-sb_nav_list [class*="st-key-sb_nav_"] {{
+    margin: 0 !important;
+    padding: 0 !important;
+}}
 [data-testid="stSidebarNav"] a,
 [data-testid="stSidebar"] a[data-testid="stSidebarNavLink"],
 [data-testid="stSidebar"] [data-testid="stPageLink"] a,
 [data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"] {{
-    padding: 12px 14px !important;
+    padding: 11px 14px !important;
     min-height: 44px !important;
     border-radius: 12px !important;
     display: flex !important;
     align-items: center !important;
     gap: 12px !important;
     box-sizing: border-box !important;
-    transition: all 0.2s ease !important;
+    transition: all 0.18s ease !important;
     font-weight: 500 !important;
     color: {TEXT} !important;
     background: transparent !important;
     position: relative !important;
-    border-left: 3px solid transparent !important;
+    border: 1px solid transparent !important;
+    border-left: 3.5px solid transparent !important;
     text-decoration: none !important;
     margin: 0 !important;
 }}
-/* Non-active item hover effect: soft tint, theme maroon text, 3px accent bar, translateX(2px) */
-[data-testid="stSidebarNav"] a:not([aria-current="page"]):hover, 
-[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"]:not([aria-current="page"]):hover,
-[data-testid="stSidebar"] [data-testid="stPageLink"] a:not([aria-current="page"]):hover,
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:not([aria-current="page"]):hover {{
-    background: rgba(158, 27, 40, 0.08) !important;
+/* Hover effect AND Active Selected Page state (matches hovered pill look permanently) */
+[data-testid="stSidebarNav"] a:hover,
+[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"]:hover,
+[data-testid="stSidebar"] [data-testid="stPageLink"] a:hover,
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover,
+.st-key-sb_nav_active [data-testid="stPageLink"] a,
+.st-key-sb_nav_active a[data-testid="stPageLink-NavLink"],
+.st-key-sb_nav_active a,
+[data-testid="stSidebarNav"] a[aria-current="page"],
+[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] {{
+    background: rgba(158, 27, 40, 0.09) !important;
     color: {MAROON} !important;
-    border-left: 3px solid {CRIMSON} !important;
-    transform: translateX(2px) !important;
+    border: 1px solid {CRIMSON} !important;
+    border-left: 3.5px solid {CRIMSON} !important;
+    box-shadow: 0 2px 8px rgba(158, 27, 40, 0.08) !important;
 }}
-[data-testid="stSidebarNav"] a:not([aria-current="page"]):hover *,
-[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"]:not([aria-current="page"]):hover *,
-[data-testid="stSidebar"] [data-testid="stPageLink"] a:not([aria-current="page"]):hover *,
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:not([aria-current="page"]):hover * {{
+.st-key-sb_nav_active [data-testid="stPageLink"] a,
+.st-key-sb_nav_active a[data-testid="stPageLink-NavLink"],
+.st-key-sb_nav_active a {{
+    font-weight: 700 !important;
+}}
+[data-testid="stSidebarNav"] a:hover *,
+[data-testid="stSidebar"] [data-testid="stPageLink"] a:hover *,
+[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"]:hover *,
+.st-key-sb_nav_active [data-testid="stPageLink"] a *,
+.st-key-sb_nav_active a[data-testid="stPageLink-NavLink"] *,
+.st-key-sb_nav_active a *,
+[data-testid="stSidebarNav"] a[aria-current="page"] *,
+[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] * {{
     color: {MAROON} !important;
     fill: {MAROON} !important;
 }}
-
-/* Active Page state: permanent crimson/maroon gradient untouched by hover */
-[data-testid="stSidebarNav"] a[aria-current="page"], 
-[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"][aria-current="page"],
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"],
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][aria-current="page"],
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[data-active="true"],
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][data-active="true"] {{
-    background: linear-gradient(135deg, #7a1420 0%, #a51c2a 100%) !important;
-    background-color: #7a1420 !important;
-    color: #FFFFFF !important;
-    font-weight: 600 !important;
-    box-shadow: 0 4px 12px rgba(110, 15, 26, 0.25) !important;
-    border-left: 3px solid rgba(255, 255, 255, 0.6) !important;
-    transform: none !important;
-}}
-[data-testid="stSidebarNav"] a[aria-current="page"] *, 
-[data-testid="stSidebar"] a[data-testid="stSidebarNavLink"][aria-current="page"] *,
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[aria-current="page"] *,
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][aria-current="page"] *,
-[data-testid="stSidebar"] [data-testid="stPageLink"] a[data-active="true"] *,
-[data-testid="stSidebar"] a[data-testid="stPageLink-NavLink"][data-active="true"] * {{
-    color: #FFFFFF !important;
-    fill: #FFFFFF !important;
+.st-key-sb_nav_active p,
+.st-key-sb_nav_active span {{
+    font-weight: 700 !important;
 }}
 
 /* Keyboard focus-visible state */

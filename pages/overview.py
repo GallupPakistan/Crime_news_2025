@@ -11,6 +11,45 @@ import config as C
 import design as D
 
 
+@st.fragment
+def _render_daily_calendar(df) -> None:
+    """Isolated fragment: switching calendar year updates ONLY this card."""
+    years = sorted(df["Date"].dt.year.dropna().astype(int).unique().tolist(), reverse=True)
+    with st.container(border=True):
+        if len(years) > 1:
+            h_left, h_right = st.columns([3, 1], gap="medium")
+            with h_left:
+                st.markdown('<div class="card-title">Daily News Calendar</div>', unsafe_allow_html=True)
+                st.markdown(
+                    '<div class="card-sub">Day-by-day crime volume with exact numbers inside each cell; darker indicates higher intensity</div>',
+                    unsafe_allow_html=True,
+                )
+            with h_right:
+                sel_yr = st.radio(
+                    "Calendar Year",
+                    [str(y) for y in years],
+                    index=0,
+                    horizontal=True,
+                    key="ov_cal_year_toggle",
+                    label_visibility="collapsed",
+                )
+            chosen_year = int(sel_yr)
+        else:
+            chosen_year = years[0] if years else C.DATA_YEAR
+            st.markdown(f'<div class="card-title">Daily News Calendar ({chosen_year})</div>', unsafe_allow_html=True)
+            st.markdown(
+                '<div class="card-sub">Day-by-day crime volume with exact numbers inside each cell; darker indicates higher intensity</div>',
+                unsafe_allow_html=True,
+            )
+
+        st.plotly_chart(
+            charts.calendar_heatmap(df, height=250, year=chosen_year),
+            key="ov_calendar",
+            width="stretch",
+            config={"displayModeBar": False},
+        )
+
+
 def render(df) -> None:
     UI.page_header("Overview", "Volume, language mix, leading categories and cities at a glance")
     if df.empty:
@@ -78,7 +117,6 @@ def render(df) -> None:
     UI.chart_card("Crime Severity & Lethality Matrix", charts.crime_severity_matrix(df, height=380), "ov_matrix",
                   "Volume vs. Lethality Rate (% fatal incidents) across top crime categories")
 
-    # Row 7: Daily News Calendar (Full width so day numbers are crystal clear)
-    UI.chart_card("Daily News Calendar", charts.calendar_heatmap(df, height=240), "ov_calendar",
-                  "Day-by-day crime volume with exact numbers inside each cell; darker indicates higher intensity")
+    # Row 7: Daily News Calendar (Full width, isolated year toggle)
+    _render_daily_calendar(df)
 

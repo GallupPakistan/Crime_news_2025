@@ -37,8 +37,8 @@ def chart_functions():
 def check_data(df: pd.DataFrame) -> list[str]:
     """Data-level assertions that mirror the design spec."""
     problems = []
-    if len(df) != 44598:
-        problems.append(f"expected 44,598 rows, found {len(df):,}")
+    if len(df) != 50659:
+        problems.append(f"expected 50,659 rows, found {len(df):,}")
     if df[C.COL_CATEGORY].nunique() != 37:
         problems.append("expected 37 categories")
     if df[C.COL_CATEGORY].str.contains(r"[؀-ۿ]").any():
@@ -49,6 +49,10 @@ def check_data(df: pd.DataFrame) -> list[str]:
         problems.append("rows outside the data years (2025, 2026) are present")
     if "City42_Urdu_Crime_News_2025" in set(df[C.COL_SOURCE]):
         problems.append("source typo was not merged")
+    if C.COL_DISTRICT not in df.columns or C.COL_DISTRICT_STATUS not in df.columns:
+        problems.append("District or District_Status column missing")
+    elif df[C.COL_DISTRICT].isna().any() or df[C.COL_DISTRICT_STATUS].isna().any():
+        problems.append("Null values found in District or District_Status")
     return problems
 
 

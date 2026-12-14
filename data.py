@@ -33,6 +33,7 @@ class Filters:
     year: str = "All (2025 - 2026)"              # All (2025 - 2026) / 2026 / 2025
     language: str = "All"                       # All / Urdu / English
     month_range: tuple[int, int] = (1, 12)      # inclusive month numbers
+    districts: list[str] = field(default_factory=list)    # empty = all
     categories: list[str] = field(default_factory=list)   # empty = all
     sources: list[str] = field(default_factory=list)      # empty = all
 
@@ -44,6 +45,8 @@ def apply_filters(df: pd.DataFrame, f: Filters) -> pd.DataFrame:
         mask &= df["Year"] == int(f.year)
     if f.language in C.LANGUAGES:
         mask &= df[C.COL_LANGUAGE] == f.language
+    if f.districts and C.COL_DISTRICT in df.columns:
+        mask &= df[C.COL_DISTRICT].isin(f.districts)
     if f.categories:
         mask &= df[C.COL_CATEGORY].isin(f.categories)
     if f.sources:
